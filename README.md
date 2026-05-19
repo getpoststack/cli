@@ -28,8 +28,11 @@ This writes `~/.poststack/config.json` with mode 0600. You can also set
 ## Examples
 
 ```bash
+# Show the CLI version
+poststack --version
+
 # Send a transactional email
-poststack send \
+poststack emails send \
   --to ada@example.com \
   --subject "Hello" \
   --html "<p>Hi from PostStack!</p>" \
@@ -44,11 +47,37 @@ poststack domains verify 12
 # Create a contact
 poststack contacts create --email ada@example.com --name "Ada Lovelace"
 
-# Get JSON output for scripting
-poststack contacts list --json | jq '.data[].email'
+# Paginate any list command
+poststack emails list --page 2 --limit 100
+
+# Per-command help
+poststack broadcasts --help
 ```
 
-Run `poststack help` for the full command list.
+## JSON output
+
+Pass `--json` anywhere on the command line and every command emits
+machine-readable JSON instead of a human-readable table:
+
+```bash
+poststack contacts list --json | jq '.data[].email'
+poststack domains list --json | jq '.domains[].name'
+
+# Errors also emit JSON (to stderr) so scripts can branch on them:
+poststack emails get bad-id --json
+# {"error":"Email not found","statusCode":404,"code":"not_found"}
+```
+
+## Exit codes
+
+| Code | Meaning                                          |
+| ---- | ------------------------------------------------ |
+| 0    | success                                          |
+| 1    | user input or configuration error                |
+| 2    | API error (`PostStackError` returned by the SDK) |
+
+Run `poststack help` for the full command list, or
+`poststack <command> --help` for per-command details.
 
 ## Distribution
 

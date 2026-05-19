@@ -42,3 +42,20 @@ export function saveConfig(config: CliConfig): void {
 	}
 	writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
 }
+
+/**
+ * Resolve the active API key. Environment wins over the on-disk config so
+ * CI flows can override without rewriting the file.
+ */
+export function getApiKey(): string | undefined {
+	const env = process.env.POSTSTACK_API_KEY;
+	if (env && env.length > 0) return env;
+	return loadConfig().apiKey;
+}
+
+/**
+ * Resolve the active base URL with the same env-wins precedence.
+ */
+export function getBaseUrl(): string {
+	return process.env.POSTSTACK_BASE_URL ?? loadConfig().baseUrl ?? 'https://api.poststack.dev';
+}

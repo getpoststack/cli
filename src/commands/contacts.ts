@@ -1,30 +1,55 @@
 import type { PostStack } from '@poststack.dev/sdk';
+import type { UpdateContactInput } from '@poststack.dev/sdk';
 
-import { consumeFlag, consumeJsonFlag, exitWithError, renderTable } from '../output.ts';
+import {
+	consumeFlag,
+	consumeHelpFlag,
+	consumePaginationFlags,
+	exitWithError,
+	printCommandHelp,
+	printDetail,
+	printResult,
+	printTable,
+} from '../output.ts';
+
+const HELP = `
+poststack contacts <list|get|create|update|delete|suppress> [options]
+
+  list                          List contacts (--page N --limit N --search X)
+  get <id>                      Get contact by id
+  create --email <email>        Create a contact (--name "First Last")
+  update <id> [flags]           Update contact (--first-name, --last-name, --unsubscribed)
+  delete <id>                   Delete contact
+  suppress <id>                 Unsubscribe (mark contact as unsubscribed)
+`;
+
+function requireId(arg: string | undefined): string {
+	if (!arg) exitWithError('Contact id is required');
+	return arg;
+}
 
 export async function runContactsCommand(args: string[], client: PostStack): Promise<void> {
-	const sub = args[0];
-	const json = consumeJsonFlag(args);
-
+	if (consumeHelpFlag(args) || args.length === 0) printCommandHelp(HELP);
+	const sub = args.shift();
 	switch (sub) {
 		case 'list': {
-			const limit = consumeFlag(args, '--limit');
-			const result = await client.contacts.list(
-				limit ? { per_page: Number(limit) } : undefined,
+			const { page, per_page } = consumePaginationFlags(args);
+			const search = consumeFlag(args, '--search');
+			const result = await client.contacts.list({
+				page,
+				per_page,
+				...(search ? { search } : {}),
+			});
+			printTable(
+				result.data,
+				['id', 'email', 'firstName', 'lastName', 'unsubscribed'],
+				result,
 			);
-			if (json) {
-				process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-				return;
-			}
-			process.stdout.write(
-				`${renderTable(result.data as unknown as Record<string, unknown>[], [
-					'id',
-					'email',
-					'first_name',
-					'last_name',
-					'subscribed',
-				])}\n`,
-			);
+			return;
+		}
+		case 'get': {
+			const contact = await client.contacts.get(requireId(args[0]));
+			printDetail(contact);
 			return;
 		}
 		case 'create': {
@@ -32,19 +57,46 @@ export async function runContactsCommand(args: string[], client: PostStack): Pro
 			const name = consumeFlag(args, '--name');
 			if (!email) exitWithError('--email is required');
 			const [firstName, ...rest] = (name ?? '').split(' ');
-			const result = await client.contacts.create({
+			const contact = await client.contacts.create({
 				email,
 				...(firstName ? { first_name: firstName } : {}),
 				...(rest.length > 0 ? { last_name: rest.join(' ') } : {}),
 			});
-			if (json) {
-				process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-			} else {
-				process.stdout.write(`created: ${(result as { id: string }).id}\n`);
+			printResult(contact, () => `created: ${contact.id}`);
+			return;
+		}
+		case 'update': {
+			const id = requireId(args[0]);
+			args.shift();
+			const firstName = consumeFlag(args, '--first-name');
+			const lastName = consumeFlag(args, '--last-name');
+			const unsubFlag = consumeFlag(args, '--unsubscribed');
+			const input: UpdateContactInput = {};
+			if (firstName !== undefined) input.first_name = firstName;
+			if (lastName !== undefined) input.last_name = lastName;
+			if (unsubFlag !== undefined) input.unsubscribed = unsubFlag === 'true';
+			if (Object.keys(input).length === 0) {
+				exitWithError('Provide at least one of --first-name, --last-name, --unsubscribed');
 			}
+			const contact = await client.contacts.update(id, input);
+			printResult(contact, () => `updated: ${contact.id}`);
+			return;
+		}
+		case 'delete': {
+			const id = requireId(args[0]);
+			const result = await client.contacts.delete(id);
+			printResult(result, () => `deleted: ${id}`);
+			return;
+		}
+		case 'suppress': {
+			const id = requireId(args[0]);
+			const contact = await client.contacts.unsubscribe(id);
+			printResult(contact, () => `unsubscribed: ${contact.id}`);
 			return;
 		}
 		default:
-			exitWithError('Usage: poststack contacts <list|create> [...]');
+			exitWithError(
+				`Unknown contacts subcommand: ${sub}. Run \`poststack contacts --help\`.`,
+			);
 	}
 }
