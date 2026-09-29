@@ -18,10 +18,11 @@ COMMANDS
   contact-properties     list | create | delete
   templates              list | get | create | update | delete
   broadcasts             list | get | create | send | cancel | test
-  webhooks               list | get | create | delete | test
+  webhooks               list | get | create | update | delete | test | rotate-secret
   suppressions           list | add | remove
   api-keys               list | get | create | rotate | delete
-  mailboxes              list | get | create | delete
+  mailboxes              list | get | create | update | delete | filters
+  inbound                list | get | attachments | download | draft-reply | reply | forward
   segments               list | get | create | delete
   subscription-topics    list | get | create
   signup-forms           list | get | create

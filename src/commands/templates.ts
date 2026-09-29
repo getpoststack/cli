@@ -15,7 +15,7 @@ import {
 } from '../output.ts';
 
 const HELP = `
-poststack templates <list|get|create|update|delete> [options]
+poststack templates <list|get|create|update|delete|publish|unpublish|duplicate> [options]
 
   list                          List templates (--page N --limit N)
   get <id>                      Get template by id
@@ -27,6 +27,9 @@ poststack templates <list|get|create|update|delete> [options]
     --text <body>               plaintext alternative
   update <id> [flags]           Update an existing template
   delete <id>                   Delete template
+  publish <id>                  Publish a template (required before use in broadcasts)
+  unpublish <id>                Unpublish a template
+  duplicate <id>                Duplicate a template
 `;
 
 function requireId(arg: string | undefined): string {
@@ -104,6 +107,24 @@ export async function runTemplatesCommand(args: string[], client: PostStack): Pr
 			const id = requireId(args[0]);
 			const result = await client.templates.delete(id);
 			printResult(result, () => `deleted: ${id}`);
+			return;
+		}
+		case 'publish': {
+			const id = requireId(args[0]);
+			const template = await client.templates.publish(id);
+			printResult(template, () => `published: ${id}`);
+			return;
+		}
+		case 'unpublish': {
+			const id = requireId(args[0]);
+			const template = await client.templates.unpublish(id);
+			printResult(template, () => `unpublished: ${id}`);
+			return;
+		}
+		case 'duplicate': {
+			const id = requireId(args[0]);
+			const template = await client.templates.duplicate(id);
+			printResult(template, () => `duplicated ${id} → ${template.publicId}`);
 			return;
 		}
 		default:

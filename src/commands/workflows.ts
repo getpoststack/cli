@@ -12,7 +12,7 @@ import {
 } from '../output.ts';
 
 const HELP = `
-poststack workflows <list|get|create|activate> [options]
+poststack workflows <list|get|create|activate|pause|delete|trigger> [options]
 
   list                                List workflows
   get <id>                            Get workflow by id (publicId)
@@ -20,6 +20,9 @@ poststack workflows <list|get|create|activate> [options]
     --name <name>                     (required)
     --trigger <type>                  contact.created|contact.subscribed|manual (required)
   activate <id>                       Activate a workflow
+  pause <id>                          Pause an active workflow
+  delete <id>                         Permanently delete a workflow
+  trigger <id> --contact <publicId>   Manually run a workflow for a contact
 `;
 
 const TRIGGERS: WorkflowTriggerType[] = ['contact.created', 'contact.subscribed', 'manual'];
@@ -66,6 +69,26 @@ export async function runWorkflowsCommand(args: string[], client: PostStack): Pr
 			const id = requireId(args[0]);
 			const workflow = await client.workflows.activate(id);
 			printResult(workflow, () => `activated: ${workflow.publicId}`);
+			return;
+		}
+		case 'pause': {
+			const id = requireId(args[0]);
+			const workflow = await client.workflows.pause(id);
+			printResult(workflow, () => `paused: ${workflow.publicId}`);
+			return;
+		}
+		case 'delete': {
+			const id = requireId(args[0]);
+			const result = await client.workflows.delete(id);
+			printResult(result, () => `deleted: ${id}`);
+			return;
+		}
+		case 'trigger': {
+			const id = requireId(args[0]);
+			const contact = consumeFlag(args, '--contact');
+			if (!contact) exitWithError('--contact <publicId> is required');
+			const result = await client.workflows.trigger(id, { contact_id: contact });
+			printResult(result, () => `triggered workflow ${id} for contact ${contact}`);
 			return;
 		}
 		default:

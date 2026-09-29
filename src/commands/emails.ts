@@ -18,8 +18,10 @@ poststack emails <send|list|get|cancel> [options]
 
   send     Send a single transactional email
   list     List emails (--page N --limit N --status X --tag X --to X)
-  get      Get email by id:       poststack emails get <id>
-  cancel   Cancel queued email:   poststack emails cancel <id>
+  get        Get email by id:       poststack emails get <id>
+  cancel     Cancel queued email:   poststack emails cancel <id>
+  reschedule Reschedule a queued email:
+             poststack emails reschedule <id> --at <iso8601>
 
 SEND OPTIONS
   --to <email>                 recipient (required)
@@ -43,6 +45,8 @@ export async function runEmailsCommand(args: string[], client: PostStack): Promi
 			return get(args, client);
 		case 'cancel':
 			return cancel(args, client);
+		case 'reschedule':
+			return reschedule(args, client);
 		default:
 			exitWithError(`Unknown emails subcommand: ${sub}. Run \`poststack emails --help\`.`);
 	}
@@ -111,4 +115,13 @@ async function cancel(args: string[], client: PostStack): Promise<void> {
 	if (!id) exitWithError('Usage: poststack emails cancel <id>');
 	const result = await client.emails.cancel(id);
 	printResult(result, () => `cancelled: ${id}`);
+}
+
+async function reschedule(args: string[], client: PostStack): Promise<void> {
+	const id = args[0];
+	if (!id) exitWithError('Usage: poststack emails reschedule <id> --at <iso8601>');
+	const at = consumeFlag(args, '--at');
+	if (!at) exitWithError('--at <iso8601> is required (e.g. 2026-07-01T09:00:00Z)');
+	const result = await client.emails.reschedule(id, at);
+	printResult(result, () => `rescheduled ${id} to ${at}`);
 }

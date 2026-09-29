@@ -16,7 +16,7 @@ poststack suppressions <list|add|remove> [options]
 
   list                                List suppressions (--page N --limit N)
   add --email <email>                 Add a suppression
-       [--reason <reason>]            hard_bounce|complaint|manual|unsubscribe
+       [--reason <reason>]            hard_bounce|complaint|manual|unsubscribe (default manual)
   remove <email>                      Remove a suppression
 `;
 
@@ -39,9 +39,10 @@ export async function runSuppressionsCommand(args: string[], client: PostStack):
 			if (reasonFlag && !REASONS.includes(reasonFlag as SuppressionReason)) {
 				exitWithError(`--reason must be one of: ${REASONS.join(', ')}`);
 			}
+			// The API requires a reason; default to "manual" when omitted.
 			const result = await client.suppressions.add({
 				email,
-				...(reasonFlag ? { reason: reasonFlag as SuppressionReason } : {}),
+				reason: reasonFlag ? (reasonFlag as SuppressionReason) : 'manual',
 			});
 			printResult(result, () => `suppressed: ${email}`);
 			return;

@@ -13,7 +13,7 @@ import {
 } from '../output.ts';
 
 const HELP = `
-poststack contacts <list|get|create|update|delete|suppress> [options]
+poststack contacts <list|get|create|update|delete|suppress|export> [options]
 
   list                          List contacts (--page N --limit N --search X)
   get <id>                      Get contact by id
@@ -21,6 +21,7 @@ poststack contacts <list|get|create|update|delete|suppress> [options]
   update <id> [flags]           Update contact (--first-name, --last-name, --unsubscribed)
   delete <id>                   Delete contact
   suppress <id>                 Unsubscribe (mark contact as unsubscribed)
+  export                        Export all contacts as CSV to stdout (e.g. > contacts.csv)
 `;
 
 function requireId(arg: string | undefined): string {
@@ -92,6 +93,12 @@ export async function runContactsCommand(args: string[], client: PostStack): Pro
 			const id = requireId(args[0]);
 			const contact = await client.contacts.unsubscribe(id);
 			printResult(contact, () => `unsubscribed: ${contact.id}`);
+			return;
+		}
+		case 'export': {
+			// Raw CSV straight to stdout so it can be redirected to a file.
+			const csv = await client.contacts.exportCsv();
+			process.stdout.write(csv.endsWith('\n') ? csv : `${csv}\n`);
 			return;
 		}
 		default:

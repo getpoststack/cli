@@ -25,6 +25,7 @@ import { runContactsCommand } from './commands/contacts.ts';
 import { runDomainsCommand } from './commands/domains.ts';
 import { runEmailValidationsCommand } from './commands/email-validations.ts';
 import { runEmailsCommand } from './commands/emails.ts';
+import { runInboundCommand } from './commands/inbound.ts';
 import { runMailboxesCommand } from './commands/mailboxes.ts';
 import { runSegmentsCommand } from './commands/segments.ts';
 import { runSignupFormsCommand } from './commands/signup-forms.ts';
@@ -53,6 +54,7 @@ const COMMANDS: Record<string, CommandRunner> = {
 	suppressions: runSuppressionsCommand,
 	'api-keys': runApiKeysCommand,
 	mailboxes: runMailboxesCommand,
+	inbound: runInboundCommand,
 	segments: runSegmentsCommand,
 	'subscription-topics': runSubscriptionTopicsCommand,
 	'signup-forms': runSignupFormsCommand,

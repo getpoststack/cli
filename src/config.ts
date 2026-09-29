@@ -6,7 +6,7 @@
  * always take precedence so CI workflows can inject credentials without
  * touching disk.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -23,6 +23,19 @@ export function loadConfig(): CliConfig {
 	const path = configPath();
 	if (!existsSync(path)) return {};
 	try {
+		// Warn (POSIX only) if the secret file is group/other-readable — e.g. an
+		// older config written before the perms were tightened, or one copied in.
+		if (process.platform !== 'win32') {
+			try {
+				if ((statSync(path).mode & 0o077) !== 0) {
+					process.stderr.write(
+						`warning: ${path} is group/other-readable; re-run \`poststack configure\` (or chmod 600) to secure your API key.\n`,
+					);
+				}
+			} catch {
+				// stat failure is non-fatal
+			}
+		}
 		const raw = readFileSync(path, 'utf-8');
 		const parsed: unknown = JSON.parse(raw);
 		if (typeof parsed === 'object' && parsed !== null) {
@@ -41,6 +54,15 @@ export function saveConfig(config: CliConfig): void {
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 	}
 	writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+	// `mode` on writeFileSync/mkdirSync is only honoured when the file/dir is
+	// CREATED. Re-running `configure` over a pre-existing loose-perm config would
+	// otherwise keep the old perms, so chmod explicitly every time.
+	try {
+		chmodSync(dir, 0o700);
+		chmodSync(path, 0o600);
+	} catch {
+		// Best-effort (non-POSIX FS, etc.) — never fail the save over perms.
+	}
 }
 
 /**

@@ -58,7 +58,7 @@ export async function runApiKeysCommand(args: string[], client: PostStack): Prom
 			const permission = resolvePermission(consumeFlag(args, '--permission'));
 			if (!name) exitWithError('--name is required');
 			const key = await client.apiKeys.create({ name, permission });
-			const plaintext = (key as unknown as { key?: string }).key;
+			const plaintext = key.key;
 			printResult(key, () =>
 				plaintext
 					? `API key created. Save this — it will not be shown again:\n  ${plaintext}`
@@ -67,21 +67,16 @@ export async function runApiKeysCommand(args: string[], client: PostStack): Prom
 			return;
 		}
 		case 'rotate': {
-			// SDK exposes revoke() but no atomic rotate. Approximate by reading
-			// the existing key's name+permission, creating a fresh one, then
-			// revoking the old. The new plaintext is the only deliverable.
+			// Atomic server-side rotation: swaps the secret in place, keeping
+			// the same name/permission/mode. The new plaintext is the only
+			// deliverable and is shown once.
 			const id = parseId(args[0]);
-			const existing = await client.apiKeys.get(id);
-			const created = await client.apiKeys.create({
-				name: existing.name,
-				permission: existing.permission,
-			});
-			await client.apiKeys.revoke(id);
-			const plaintext = (created as unknown as { key?: string }).key;
-			printResult({ ...created, revokedId: id }, () =>
+			const rotated = await client.apiKeys.rotate(id);
+			const plaintext = rotated.key;
+			printResult(rotated, () =>
 				plaintext
-					? `Rotated. New key (save now — not shown again):\n  ${plaintext}\nRevoked old id=${id}`
-					: `rotated: new id=${created.id}, revoked id=${id}`,
+					? `Rotated. New key (save now — not shown again):\n  ${plaintext}`
+					: `rotated: id=${rotated.id}`,
 			);
 			return;
 		}

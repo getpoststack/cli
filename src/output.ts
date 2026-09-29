@@ -18,10 +18,6 @@ export function setJsonMode(value: boolean): void {
 	jsonMode = value;
 }
 
-export function isJsonMode(): boolean {
-	return jsonMode;
-}
-
 export function exitWithError(message: string, exitCode = 1): never {
 	if (jsonMode) {
 		process.stderr.write(`${JSON.stringify({ error: message })}\n`);
@@ -106,7 +102,7 @@ export function printTable(rows: unknown[], columns: string[], fullData: unknown
  * Renders an array of objects as a simple aligned text table. We avoid
  * Unicode box-drawing characters because they break in Windows cmd.exe.
  */
-export function renderTable(rows: Record<string, unknown>[], columns: string[]): string {
+function renderTable(rows: Record<string, unknown>[], columns: string[]): string {
 	if (rows.length === 0) return '(no results)';
 
 	const widths = columns.map((col) => {

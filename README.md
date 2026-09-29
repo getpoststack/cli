@@ -47,6 +47,13 @@ poststack domains verify 12
 # Create a contact
 poststack contacts create --email ada@example.com --name "Ada Lovelace"
 
+# Create a mailbox (--domain-id takes the dom_… id `domains list` shows, or the numeric id)
+poststack mailboxes create --domain-id dom_abc123 --local-part hello --password 'a-long-password'
+
+# Draft, then send, a reply to an inbound email
+poststack inbound draft-reply 42 --tone formal
+poststack inbound reply 42 --from support@yourdomain.com --text "Thanks!" --cc team@yourdomain.com
+
 # Paginate any list command
 poststack emails list --page 2 --limit 100
 

@@ -45,6 +45,10 @@ export async function runConfigureCommand(args: string[], deps: ConfigureDeps): 
 function prompt(question: string): Promise<string> {
 	return new Promise((resolve) => {
 		const rl = createInterface({ input: process.stdin, output: process.stdout });
+		// EOF / Ctrl-D / piped-empty stdin fires 'close' with no submitted line —
+		// resolve to '' (which fails the sk_ validation) instead of hanging the
+		// process forever waiting on a line that will never arrive.
+		rl.on('close', () => resolve(''));
 		rl.question(question, (answer) => {
 			rl.close();
 			resolve(answer.trim());
