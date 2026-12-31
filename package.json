@@ -1,6 +1,6 @@
 {
 	"name": "@poststack.dev/cli",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"description": "Command-line interface for the PostStack Email API",
 	"type": "module",
 	"bin": {
@@ -14,7 +14,7 @@
 	"scripts": {
 		"build": "bun build src/cli.ts --outdir dist --target node --format esm --define __POSTSTACK_VERSION__=\"\\\"$npm_package_version\\\"\"",
 		"dev": "bun src/cli.ts",
-		"typecheck": "bun run --cwd ../sdk build >/dev/null && tsc --noEmit",
+		"typecheck": "tsc --noEmit",
 		"smoke": "node scripts/smoke.mjs",
 		"test": "bun test test",
 		"prepublishOnly": "bun run build && bun run typecheck && bun run smoke"
@@ -40,8 +40,9 @@
 		"node": ">=20"
 	},
 	"devDependencies": {
-		"@poststack.dev/sdk": "^0.14.0",
-		"@types/node": "^25.9.5",
+		"@poststack.dev/sdk": "^0.18.0",
+		"@types/node": "^26.6.12",
+		"@typescript/native": "npm:typescript@^7.0.2",
 		"typescript": "^6.0.3"
 	}
 }

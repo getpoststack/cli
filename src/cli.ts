@@ -26,17 +26,32 @@ import { runDomainsCommand } from './commands/domains.ts';
 import { runEmailValidationsCommand } from './commands/email-validations.ts';
 import { runEmailsCommand } from './commands/emails.ts';
 import { runInboundCommand } from './commands/inbound.ts';
+import { runMailArchiveCommand } from './commands/mail-archive.ts';
+import { runGroupsCommand } from './commands/groups.ts';
+import { runMailMigrationsCommand } from './commands/mail-migrations.ts';
 import { runMailboxesCommand } from './commands/mailboxes.ts';
 import { runSegmentsCommand } from './commands/segments.ts';
 import { runSignupFormsCommand } from './commands/signup-forms.ts';
 import { runSubscriptionTopicsCommand } from './commands/subscription-topics.ts';
+import { runTagsCommand } from './commands/tags.ts';
+import { runBrandsCommand } from './commands/brands.ts';
+import { runAssetsCommand, runBrandKitCommand } from './commands/brand-kit.ts';
+import { runAllowanceCommand } from './commands/allowance.ts';
+import { runAudienceCommand } from './commands/audience.ts';
 import { runSuppressionsCommand } from './commands/suppressions.ts';
+import { runTeamsCommand } from './commands/teams.ts';
 import { runTemplatesCommand } from './commands/templates.ts';
 import { runWebhooksCommand } from './commands/webhooks.ts';
 import { runWorkflowsCommand } from './commands/workflows.ts';
 import { getApiKey, getBaseUrl, loadConfig, saveConfig } from './config.ts';
 import { printHelp } from './help.ts';
-import { consumeJsonFlag, exitWithCaughtError, exitWithError, setJsonMode } from './output.ts';
+import {
+	consumeFlag,
+	consumeJsonFlag,
+	exitWithCaughtError,
+	exitWithError,
+	setJsonMode,
+} from './output.ts';
 import { VERSION } from './version.ts';
 
 interface CommandRunner {
@@ -54,12 +69,22 @@ const COMMANDS: Record<string, CommandRunner> = {
 	suppressions: runSuppressionsCommand,
 	'api-keys': runApiKeysCommand,
 	mailboxes: runMailboxesCommand,
+	'mail-migrations': runMailMigrationsCommand,
+	'mail-archive': runMailArchiveCommand,
+	groups: runGroupsCommand,
 	inbound: runInboundCommand,
 	segments: runSegmentsCommand,
 	'subscription-topics': runSubscriptionTopicsCommand,
+	tags: runTagsCommand,
+	brands: runBrandsCommand,
+	'brand-kit': runBrandKitCommand,
+	assets: runAssetsCommand,
+	audience: runAudienceCommand,
+	allowance: runAllowanceCommand,
 	'signup-forms': runSignupFormsCommand,
 	'email-validations': runEmailValidationsCommand,
 	workflows: runWorkflowsCommand,
+	teams: runTeamsCommand,
 	// Back-compat alias for `emails send` shipped in 0.1.x.
 	send: async (args, client) => runEmailsCommand(['send', ...args], client),
 };
@@ -71,6 +96,8 @@ async function main(): Promise<void> {
 	// without each subcommand having to consume the flag manually. We splice
 	// it out so subcommands don't see it.
 	setJsonMode(consumeJsonFlag(argv));
+	// --team <id>: act on a client team your agency team manages.
+	const teamFlag = consumeFlag(argv, '--team');
 
 	const command = argv[0];
 
@@ -117,6 +144,12 @@ async function main(): Promise<void> {
 	const baseUrl = getBaseUrl();
 
 	const client = new PostStack(apiKey, { baseUrl });
+	if (teamFlag !== undefined) {
+		const teamId = Number(teamFlag);
+		if (!Number.isInteger(teamId) || teamId <= 0)
+			exitWithError('--team must be a numeric team id');
+		client.useTeam(teamId);
+	}
 	await runner(subArgs, client);
 }
 

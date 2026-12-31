@@ -13,25 +13,37 @@ USAGE
 COMMANDS
   configure              Set or update API key + base URL
   emails                 send | list | get | cancel
-  domains                list | get | create | verify | delete
-  contacts               list | get | create | update | delete | suppress
+  domains                list | get | create | update | verify | delete
+  contacts               list | get | create | upsert | update | delete | suppress | export | growth | import | consent | erase
   contact-properties     list | create | delete
   templates              list | get | create | update | delete
-  broadcasts             list | get | create | send | cancel | test
+  broadcasts             list | get | create | send | unschedule | cancel | duplicate | delete | count | checklist | test | end-ab-test | pick-winner | variant-stats | non-openers | non-clickers | resend | performance | leaderboard | links | timeline | export
   webhooks               list | get | create | update | delete | test | rotate-secret
-  suppressions           list | add | remove
+  suppressions           list | add | remove | stats | import | export
   api-keys               list | get | create | rotate | delete
-  mailboxes              list | get | create | update | delete | filters
+  mailboxes              list | get | create | import | invite | update | delete | filters | vacation | identities
+  mail-migrations        list | get | discover | create | add | password | google-test | google-users | labels | folders | dns-cleanup | start | sync | finish | cancel
+  mail-archive           status | policy | unpolicy | hold | release | sweep | search | download | export
+  groups                 list | get | create | update | delete | add-member | update-member | remove-member
   inbound                list | get | attachments | download | draft-reply | reply | forward
-  segments               list | get | create | delete
-  subscription-topics    list | get | create
-  signup-forms           list | get | create
+  segments               list | get | create | update | delete | members | growth | broadcasts | add-contacts | remove-contact
+  subscription-topics    list | get | create | update | delete | subscribers | subscribe | unsubscribe | contact
+  brands                 list | get | current | create | rename | delete
+  tags                   list | get | create | rename | delete | add | remove | bulk
+  brand-kit              get | update | reset (logo, colours, font, address, footer, compliance footer)
+  assets                 list | get | upload | delete (image library)
+  audience               settings | update | sunset-preview (page branding, sunset policy, unsubscribe scope)
+  allowance              get (daily/monthly limits, used, remaining, complaint rate, holds)
+  signup-forms           list | get | create | update | delete
   email-validations      validate
-  workflows              list | get | create | activate
+  workflows              list | get | create | rename | validate | graph | rotate-secret | recipes | from-recipe | activate | pause | delete | trigger | event | stats | runs
+  teams                  list | create | delete | clients | billing | set-contact | pay-link | pay-links | revoke-pay-link | move-planned | set-price | pending | invite | move-domain
 
   send                   Alias for \`emails send\` (kept for backwards compatibility)
 
 GLOBAL OPTIONS
+  --team <id>            Act on a client team your agency team manages
+                         (sends X-PostStack-Team; needs a full-access key).
   --json                 Output JSON instead of human-readable tables.
                          Applies to every command; errors also emit JSON
                          to stderr ({ "error": "...", "statusCode": N }).

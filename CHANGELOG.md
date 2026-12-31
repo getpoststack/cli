@@ -1,5 +1,62 @@
 # @poststack.dev/cli
 
+## 0.8.0
+
+### Changed
+
+- `broadcasts non-openers|non-clickers` print the contact's `con_…` id (the API now returns the public id).
+
+### Added
+
+- `poststack broadcasts update`, `contact-properties update|option-usage`, `templates render|version|presets|use-preset` and `contacts get-by-email`.
+- `poststack brands list|get|current|create|rename|delete`.
+- `poststack suppressions stats|import --file <path>|export`.
+- `poststack subscription-topics get|update|delete|subscribers|subscribe|unsubscribe|contact` (`get` now takes the `top_…` id and shows subscriber counts).
+- `poststack segments members|growth|broadcasts|add-contacts|remove-contact`.
+- `poststack broadcasts variant-stats|non-openers|non-clickers|resend`; `poststack signup-forms delete`; `poststack workflows rename|validate|graph|rotate-secret`.
+- `poststack audience update --unsubscribe-scope all|marketing` (team-wide).
+- `poststack allowance [--brand <brd_…>]` — daily and monthly limits, used, remaining, complaint rate and holds; `brand-kit update --compliance-footer auto|off|inherit`.
+- `poststack broadcasts end-ab-test <id>` and `broadcasts pick-winner <id> --variant-id <n>`; `broadcasts create --track-opens on|off --track-clicks on|off --utm-source/--utm-medium/--utm-campaign`.
+- `poststack brand-kit get|update|reset` and `poststack assets list|get|upload|delete` — the brand kit and the image library.
+- `poststack templates versions <id>`, `poststack templates restore <id> <version>`, and `templates update <id> --draft` (save a draft only; a published template's edit otherwise goes live, as before) / `--publish`.
+- `segments create --rules '<json>'` and `segments update <id> [--name] [--rules <json>|none]` — dynamic segments, nested groups included.
+
+### Changed
+
+- `broadcasts pause` is gone. It was an alias for `cancel`, which stops a
+  broadcast permanently; it now exits with an error saying so.
+
+### Added
+
+- `broadcasts test <id> --email <addr> --contact <con_id>` — merge the test
+  copy as a chosen contact.
+- `teams` (list, create, clients, billing, set-contact, pay-link, pay-links,
+  revoke-pay-link, set-price, pending, invite, move-domain) — agency client
+  teams, pay links and fixed client prices; global `--team <id>` acts on a
+  client team your team manages.
+- `domains update <id> --webmail-host <host>` (or `--clear-webmail-host`) —
+  serve webmail at the domain's own address, e.g. `mail.example.com`.
+- `mail-migrations google-test`, `google-users`, `labels`, `folders` and
+  `dns-cleanup`; `create --google-workspace --labels <keywords|folders>`.
+- `mailboxes import <file.csv> [--dry-run]` — create many mailboxes from a
+  CSV (address, name, quota, aliases, password or invite); rows that already
+  exist are skipped, so a fixed file can be re-run. `mailboxes invite <id>
+--email <address>` emails a one-time set-password link.
+- `mail-archive` — retention policies and legal holds for hosted mailboxes:
+  `status`, `policy --years <n|forever> [--domain] [--lock]`, `unpolicy`,
+  `hold`, `release`, `sweep`, `search`, `download <id> --out`, and
+  `export --out file.mbox` (streamed to disk).
+- `mailboxes senders <id>` — list, `--block` (with `--discard`), `--allow`,
+  `--category addr=promotions`, `--remove msr_…`; `mailboxes categories <id>
+on|off`. `mailboxes filters --set` accepts multi-condition rules.
+- `mail-migrations add --sign-in` (Gmail): add mailboxes without app
+  passwords; each signs in with Google from `sign-in-link`.
+- `mail-migrations` — move a domain's mailboxes here from another provider.
+  Passwords are read from a file or stdin (`add --file accounts.csv`,
+  `password --file -`), never from flags. Microsoft 365 mailboxes sign in
+  with Microsoft instead: `sign-in-link <mig_…> <mma_…>` prints the link for
+  the mailbox's owner.
+
 ## 0.7.0
 
 ### Added

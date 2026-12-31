@@ -2,8 +2,7 @@
 
 Command-line interface for the
 [PostStack Email API](https://poststack.dev) — a GDPR-compliant, EU-hosted
-[email API](https://poststack.dev) up to 75% cheaper than Resend,
-SendGrid, and Postmark. Send transactional email, manage sending domains,
+[email API](https://poststack.dev). Send transactional email, manage sending domains,
 rotate API keys, and inspect contacts from your shell or CI pipeline.
 
 ## Install
@@ -44,11 +43,19 @@ poststack domains list
 # Verify a domain after configuring DNS
 poststack domains verify 12
 
+# Serve webmail at the domain's own address (then publish the "webmail" CNAME it adds)
+poststack domains update 12 --webmail-host mail.example.com
+
 # Create a contact
 poststack contacts create --email ada@example.com --name "Ada Lovelace"
 
 # Create a mailbox (--domain-id takes the dom_… id `domains list` shows, or the numeric id)
 poststack mailboxes create --domain-id dom_abc123 --local-part hello --password 'a-long-password'
+
+# Create a whole team's mailboxes from a CSV (address,name,quota,aliases,password,invite);
+# check it first, then run it for real. Rows that already exist are skipped.
+poststack mailboxes import people.csv --dry-run
+poststack mailboxes import people.csv
 
 # Draft, then send, a reply to an inbound email
 poststack inbound draft-reply 42 --tone formal
@@ -101,6 +108,6 @@ npm publish
 - [PostStack — EU-hosted email API](https://poststack.dev)
 - [CLI documentation](https://poststack.dev/docs/cli)
 - [REST API reference](https://poststack.dev/docs)
-- [Pricing](https://poststack.dev/pricing) · [Compare](https://poststack.dev/pricing/compare)
+- [Pricing](https://poststack.dev/pricing)
 - [TypeScript SDK](https://poststack.dev/docs/sdk) · [MCP server](https://poststack.dev/docs/mcp)
 - [Status](https://poststack.dev/status) · [Support](https://poststack.dev/support)

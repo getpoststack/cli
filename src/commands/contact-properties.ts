@@ -12,7 +12,7 @@ import {
 } from '../output.ts';
 
 const HELP = `
-poststack contact-properties <list|create|delete> [options]
+poststack contact-properties <list|create|update|option-usage|delete> [options]
 
   list                                List custom contact properties
   create                              Create a contact property
@@ -21,6 +21,11 @@ poststack contact-properties <list|create|delete> [options]
     --type <type>                     text|number|boolean|date|select (required)
     [--option <opt>]...               repeat for each select option
     [--required]                      mark the property as required
+  update <id>                         Edit a contact property
+    [--label <label>]                 new display label
+    [--option <opt>]...               replaces the select options
+    [--required | --optional]         toggle the required flag
+  option-usage <id>                   Contacts per option of a select property
   delete <id>                         Delete a contact property
 `;
 
@@ -76,6 +81,34 @@ export async function runContactPropertiesCommand(
 				...(required ? { required: true } : {}),
 			});
 			printResult(property, () => `created: id=${property.id}`);
+			return;
+		}
+		case 'update': {
+			const id = parseId(args.shift());
+			const label = consumeFlag(args, '--label');
+			const required = consumeBoolFlag(args, '--required');
+			const optional = consumeBoolFlag(args, '--optional');
+			const options = consumeRepeatedOptions(args);
+			if (required && optional) exitWithError('Use --required or --optional, not both');
+			const input = {
+				...(label ? { label } : {}),
+				...(options.length > 0 ? { options } : {}),
+				...(required ? { required: true } : {}),
+				...(optional ? { required: false } : {}),
+			};
+			if (Object.keys(input).length === 0) exitWithError('Nothing to update: pass a flag');
+			const property = await client.contactProperties.update(id, input);
+			printResult(property, () => `updated: id=${property.id}`);
+			return;
+		}
+		case 'option-usage': {
+			const id = parseId(args.shift());
+			const result = await client.contactProperties.optionUsage(id);
+			const rows = Object.entries(result.usage).map(([option, contacts]) => ({
+				option,
+				contacts,
+			}));
+			printTable(rows, ['option', 'contacts'], result);
 			return;
 		}
 		case 'delete': {

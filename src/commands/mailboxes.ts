@@ -2,16 +2,23 @@ import { readFileSync } from 'node:fs';
 
 import type { PostStack } from '@poststack.dev/sdk';
 import type {
+	BulkCreateMailboxesResult,
+	BulkMailboxRow,
 	CreateMailboxInput,
 	MailboxFilterRuleInput,
+	MailboxVacationInput,
 	UpdateMailboxInput,
 } from '@poststack.dev/sdk';
 
+import { MAILBOX_BULK_MAX_ROWS, parseMailboxCsv } from '../shared/mailbox-csv.ts';
+
 import {
+	consumeBoolFlag,
 	consumeFlag,
 	consumeHelpFlag,
 	consumePaginationFlags,
 	exitWithError,
+	isJsonMode,
 	printCommandHelp,
 	printDetail,
 	printResult,
@@ -31,7 +38,7 @@ export function parseDomainId(raw: string): number | string {
 }
 
 const HELP = `
-poststack mailboxes <list|get|create|update|delete|filters> [options]
+poststack mailboxes <list|get|create|import|invite|update|delete|filters|senders|categories|vacation|identities> [options]
 
   list                                List mailboxes (--page N --limit N)
   get <id>                            Get mailbox by publicId (mb_…)
@@ -42,6 +49,16 @@ poststack mailboxes <list|get|create|update|delete|filters> [options]
     --password <password>             initial password (required)
     --display-name <name>             optional friendly name
     --quota-bytes <n>                 optional quota in bytes
+  import <file.csv|->                 Create many mailboxes from a CSV (or stdin).
+                                      Header line names the columns: address
+                                      (required), name, quota (GB, or "500 MB"),
+                                      aliases (space/;-separated), password,
+                                      invite (an address to email a set-password
+                                      link to). Each row: password OR invite.
+                                      Rows whose mailbox exists are skipped.
+    --dry-run                         check every row, create nothing
+  invite <id> --email <address>       Email a one-time set-password link
+                                      (valid 7 days) for the mailbox
   update <id>                         Update mailbox by publicId (mb_…)
     --display-name <name>             friendly name
     --quota-bytes <n>                 quota in bytes
@@ -63,11 +80,29 @@ poststack mailboxes <list|get|create|update|delete|filters> [options]
     --set <file.json|->               REPLACE every filter with the rules in
                                       the file (or stdin): a JSON array, or
                                       { "rules": [...] }. [] removes them all.
-                                      Each rule: name, field (from|to|cc|
-                                      subject|any_recipient), operator
-                                      (contains|not_contains|is|is_not),
-                                      value, action (fileinto|addflag|discard|
-                                      stop), actionArg, enabled
+                                      Each rule: name, conditions [{ field,
+                                      operator, value, header }], actions
+                                      [{ type, folder|label|to|category|flag }],
+                                      matchAll, stopProcessing, enabled — or
+                                      the older field/operator/value/action/
+                                      actionArg form. See the API docs.
+  senders <id>                        List blocked, allowed and categorised senders
+    --block <address|domain>          send their mail to Junk
+    --discard                         with --block: drop it instead (no bounce)
+    --allow <address|domain>          never send their mail to Junk
+    --category <address|domain>=<primary|updates|promotions|social|forums>
+                                      always file their mail in that category
+    --remove <msr_…>                  remove an entry
+  categories <id> <on|off>            Turn inbox categories on or off
+  vacation <id>                       Show the automatic reply (out of office)
+    --set <file.json|->               REPLACE it with the settings in the file:
+                                      { enabled, startsAt, endsAt, subject,
+                                      bodyText, bodyHtml, audience (everyone|
+                                      organisation), externalEnabled,
+                                      externalBodyText, intervalDays }
+    --off                             switch it off, keeping the message
+  identities <id>                     The From addresses the mailbox may send
+                                      as: its own, aliases, groups
 `;
 
 /** `@path` reads the value from a file; "" clears. */
@@ -147,6 +182,83 @@ export async function runMailboxesCommand(args: string[], client: PostStack): Pr
 			printResult(result, () => `created: ${result.emailAddress}`);
 			return;
 		}
+		case 'import': {
+			const dryRun = consumeBoolFlag(args, '--dry-run');
+			const source = args[0];
+			if (!source) exitWithError('Give the CSV file to import, or - for stdin');
+			let text: string;
+			try {
+				text = readFileSync(source === '-' ? 0 : source, 'utf-8');
+			} catch (error: unknown) {
+				exitWithError(
+					`Could not read ${source === '-' ? 'stdin' : source}: ${
+						error instanceof Error ? error.message : String(error)
+					}`,
+				);
+			}
+			const parsed = parseMailboxCsv(text);
+			if (parsed.errors.length > 0) exitWithError(parsed.errors.join(' '));
+			const rows: BulkMailboxRow[] = parsed.rows.map((row) => ({
+				line: row.line,
+				address: row.address,
+				aliases: row.aliases,
+				...(row.displayName !== undefined ? { displayName: row.displayName } : {}),
+				...(row.quotaBytes !== undefined ? { quotaBytes: row.quotaBytes } : {}),
+				...(row.quotaRaw !== undefined ? { quota: row.quotaRaw } : {}),
+				...(row.password !== undefined ? { password: row.password } : {}),
+				...(row.inviteEmail !== undefined ? { inviteEmail: row.inviteEmail } : {}),
+			}));
+			// The API takes MAILBOX_BULK_MAX_ROWS a request; a big file goes in
+			// several, and the results are merged as if it were one.
+			const merged: BulkCreateMailboxesResult = {
+				dryRun,
+				summary: { total: 0, created: 0, ready: 0, exists: 0, failed: 0, invitesSent: 0 },
+				rows: [],
+			};
+			for (let i = 0; i < rows.length; i += MAILBOX_BULK_MAX_ROWS) {
+				const batch = await client.mailboxes.bulkCreate({
+					rows: rows.slice(i, i + MAILBOX_BULK_MAX_ROWS),
+					dryRun,
+				});
+				for (const key of Object.keys(merged.summary) as Array<keyof typeof merged.summary>)
+					merged.summary[key] += batch.summary[key];
+				merged.rows.push(...batch.rows.map((r) => ({ ...r, index: r.index + i })));
+			}
+			const { summary } = merged;
+			printTable(
+				merged.rows.map((r) => ({
+					line: r.line,
+					address: r.address,
+					status: r.status,
+					detail:
+						r.error ??
+						[
+							r.aliases.length ? `aliases: ${r.aliases.join(' ')}` : '',
+							r.invite ? `invite: ${r.invite}` : '',
+						]
+							.filter(Boolean)
+							.join(', '),
+				})),
+				['line', 'address', 'status', 'detail'],
+				merged,
+			);
+			if (!isJsonMode())
+				printResult(merged, () =>
+					dryRun
+						? `dry run: ${summary.ready} ready, ${summary.exists} already exist, ${summary.failed} with errors — nothing was created`
+						: `${summary.created} created, ${summary.exists} already existed, ${summary.failed} failed, ${summary.invitesSent} invite(s) sent`,
+				);
+			if (summary.failed > 0) process.exitCode = 1;
+			return;
+		}
+		case 'invite': {
+			const email = consumeFlag(args, '--email');
+			const id = requireId(args[0]);
+			if (!email) exitWithError('--email is required: the address the link is sent to');
+			const result = await client.mailboxes.sendInvite(id, email);
+			printResult(result, () => `invite sent to ${email} (valid until ${result.expiresAt})`);
+			return;
+		}
 		case 'update': {
 			const id = requireId(args[0]);
 			const displayName = consumeFlag(args, '--display-name');
@@ -211,6 +323,33 @@ export async function runMailboxesCommand(args: string[], client: PostStack): Pr
 			printResult(result, () => `deleted: ${id}`);
 			return;
 		}
+		case 'vacation': {
+			const setFrom = consumeFlag(args, '--set');
+			const off = args.includes('--off');
+			const id = requireId(args.filter((a) => a !== '--off')[0]);
+			let vacation;
+			if (setFrom !== undefined) {
+				vacation = await client.mailboxes.setVacation(
+					id,
+					JSON.parse(
+						readFileSync(setFrom === '-' ? 0 : setFrom, 'utf-8'),
+					) as MailboxVacationInput,
+				);
+			} else if (off) {
+				const current = await client.mailboxes.getVacation(id);
+				const { active: _active, updatedAt: _updatedAt, ...rest } = current;
+				vacation = await client.mailboxes.setVacation(id, { ...rest, enabled: false });
+			} else {
+				vacation = await client.mailboxes.getVacation(id);
+			}
+			printDetail(vacation);
+			return;
+		}
+		case 'identities': {
+			const identities = await client.mailboxes.listIdentities(requireId(args[0]));
+			printTable(identities, ['address', 'kind', 'displayName', 'sendVia'], { identities });
+			return;
+		}
 		case 'filters': {
 			const setFrom = consumeFlag(args, '--set');
 			const id = requireId(args[0]);
@@ -235,6 +374,66 @@ export async function runMailboxesCommand(args: string[], client: PostStack): Pr
 					'enabled',
 				],
 				{ rules },
+			);
+			return;
+		}
+		case 'senders': {
+			const block = consumeFlag(args, '--block');
+			const allow = consumeFlag(args, '--allow');
+			const category = consumeFlag(args, '--category');
+			const remove = consumeFlag(args, '--remove');
+			const discard = args.includes('--discard');
+			const rest = args.filter((a) => a !== '--discard');
+			const id = requireId(rest[0]);
+			if (remove) await client.mailboxes.removeSenderRule(id, remove);
+			if (block) {
+				await client.mailboxes.addSenderRule(id, {
+					pattern: block,
+					kind: 'block',
+					blockAction: discard ? 'discard' : 'junk',
+				});
+			}
+			if (allow) await client.mailboxes.addSenderRule(id, { pattern: allow, kind: 'allow' });
+			if (category) {
+				const [pattern, value] = category.split('=');
+				const categories = [
+					'primary',
+					'updates',
+					'promotions',
+					'social',
+					'forums',
+				] as const;
+				const chosen = categories.find((c) => c === value);
+				if (!pattern || !chosen) {
+					exitWithError(
+						'--category takes <address|domain>=<primary|updates|promotions|social|forums>',
+					);
+				}
+				await client.mailboxes.addSenderRule(id, {
+					pattern,
+					kind: 'category',
+					category: chosen,
+				});
+			}
+			const result = await client.mailboxes.listSenderRules(id);
+			printTable(
+				result.senderRules.map((r) => ({
+					...r,
+					detail: r.kind === 'block' ? (r.blockAction ?? 'junk') : (r.category ?? ''),
+				})),
+				['id', 'kind', 'pattern', 'detail'],
+				result,
+			);
+			return;
+		}
+		case 'categories': {
+			const id = requireId(args[0]);
+			const state = args[1];
+			if (state !== 'on' && state !== 'off') exitWithError('Say `on` or `off`.');
+			const result = await client.mailboxes.setCategories(id, state === 'on');
+			printResult(
+				result,
+				() => `inbox categories ${result.categoriesEnabled ? 'on' : 'off'}`,
 			);
 			return;
 		}

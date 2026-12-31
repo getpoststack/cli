@@ -18,6 +18,10 @@ export function setJsonMode(value: boolean): void {
 	jsonMode = value;
 }
 
+export function isJsonMode(): boolean {
+	return jsonMode;
+}
+
 export function exitWithError(message: string, exitCode = 1): never {
 	if (jsonMode) {
 		process.stderr.write(`${JSON.stringify({ error: message })}\n`);

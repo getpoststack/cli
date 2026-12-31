@@ -1,6 +1,7 @@
 import type { PostStack } from '@poststack.dev/sdk';
 
 import {
+	consumeBoolFlag,
 	consumeFlag,
 	consumeHelpFlag,
 	exitWithError,
@@ -11,11 +12,18 @@ import {
 } from '../output.ts';
 
 const HELP = `
-poststack domains <list|get|create|verify|delete> [options]
+poststack domains <list|get|create|update|verify|delete> [options]
 
   list                 List sending domains
   get <id>             Get domain detail
   create --name <host> Add a new sending domain
+  update <id> --webmail-host <host>
+                       Serve webmail at the domain's own address (e.g.
+                       mail.example.com); publish the "webmail" CNAME it adds,
+                       and optionally the "webmail_www" one (www.<host>), which
+                       forwards people who type www. to the address
+  update <id> --clear-webmail-host
+                       Stop serving webmail at the domain's own address
   verify <id>          Trigger DNS verification
   delete <id>          Remove a domain
 `;
@@ -46,6 +54,43 @@ export async function runDomainsCommand(args: string[], client: PostStack): Prom
 			if (!name) exitWithError('--name is required');
 			const domain = await client.domains.create({ name });
 			printResult(domain, () => `created: id=${domain.id} status=${domain.status}`);
+			return;
+		}
+		case 'update': {
+			const id = parseId(args[0]);
+			const host = consumeFlag(args, '--webmail-host');
+			const clear = consumeBoolFlag(args, '--clear-webmail-host');
+			if (host !== undefined && clear) {
+				exitWithError('Pass --webmail-host or --clear-webmail-host, not both');
+			}
+			if (host === undefined && !clear) {
+				exitWithError(
+					'Nothing to update: pass --webmail-host <host> or --clear-webmail-host',
+				);
+			}
+			let webmailHost: string | null = null;
+			if (!clear) {
+				if (!host) exitWithError('--webmail-host needs a hostname');
+				webmailHost = host;
+			}
+			const domain = await client.domains.update(id, { webmail_host: webmailHost });
+			printResult(domain, () => {
+				if (!domain.webmailHost) return 'webmail host: cleared';
+				const lines = [
+					`webmail host: ${domain.webmailHost} (publish its "webmail" CNAME, then run \`poststack domains verify ${id}\`)`,
+				];
+				for (const r of domain.dnsRecords) {
+					if (r.purpose === 'webmail') lines.push(`  CNAME  ${r.name}  ->  ${r.value}`);
+				}
+				for (const r of domain.dnsRecords) {
+					if (r.purpose === 'webmail_www') {
+						lines.push(
+							`  CNAME  ${r.name}  ->  ${r.value}   (optional, catches people who type www.)`,
+						);
+					}
+				}
+				return lines.join('\n');
+			});
 			return;
 		}
 		case 'verify': {
