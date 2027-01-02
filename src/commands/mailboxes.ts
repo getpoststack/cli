@@ -5,6 +5,7 @@ import type {
 	BulkCreateMailboxesResult,
 	BulkMailboxRow,
 	CreateMailboxInput,
+	ForwardDestination,
 	MailboxFilterRuleInput,
 	MailboxVacationInput,
 	UpdateMailboxInput,
@@ -24,6 +25,14 @@ import {
 	printResult,
 	printTable,
 } from '../output.ts';
+
+/** Names the outside addresses that get no copies because they have not said yes. */
+function waitingNote(destinations: ForwardDestination[] | undefined): string {
+	const waiting = (destinations ?? []).filter((d) => d.status === 'pending');
+	return waiting.length > 0
+		? `\nnot said yes yet, so no copies go there: ${waiting.map((d) => d.address).join(', ')}`
+		: '';
+}
 
 /**
  * `--domain-id` takes what `poststack domains list` shows (`dom_…`) or the
@@ -57,6 +66,7 @@ poststack mailboxes <list|get|create|import|invite|update|delete|filters|senders
                                       link to). Each row: password OR invite.
                                       Rows whose mailbox exists are skipped.
     --dry-run                         check every row, create nothing
+  forward-resend <id> --address <email>  Ask a forwarding address again
   invite <id> --email <address>       Email a one-time set-password link
                                       (valid 7 days) for the mailbox
   update <id>                         Update mailbox by publicId (mb_…)
@@ -259,6 +269,18 @@ export async function runMailboxesCommand(args: string[], client: PostStack): Pr
 			printResult(result, () => `invite sent to ${email} (valid until ${result.expiresAt})`);
 			return;
 		}
+		case 'forward-resend': {
+			const address = consumeFlag(args, '--address');
+			const id = requireId(args[0]);
+			if (!address)
+				exitWithError('--address is required: the forwarding address to ask again');
+			const result = await client.mailboxes.resendForwardInvite(id, address);
+			printResult(
+				result,
+				() => `asked ${result.address} again; it gets copies once it says yes`,
+			);
+			return;
+		}
 		case 'update': {
 			const id = requireId(args[0]);
 			const displayName = consumeFlag(args, '--display-name');
@@ -311,7 +333,7 @@ export async function runMailboxesCommand(args: string[], client: PostStack): Pr
 				() =>
 					`updated: ${mailbox.emailAddress}${
 						mailbox.forwardTo
-							? `\nforwarding to ${mailbox.forwardTo} (${mailbox.forwardMode}, keep copy: ${mailbox.forwardKeepCopy})`
+							? `\nforwarding to ${mailbox.forwardTo} (${mailbox.forwardMode}, keep copy: ${mailbox.forwardKeepCopy})${waitingNote(mailbox.forwardDestinations)}`
 							: '\nforwarding off'
 					}`,
 			);

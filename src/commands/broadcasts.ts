@@ -14,7 +14,7 @@ import {
 } from '../output.ts';
 
 const HELP = `
-poststack broadcasts <list|get|create|update|send|unschedule|cancel|duplicate|delete|count|checklist|test|end-ab-test|pick-winner|variant-stats|non-openers|non-clickers|resend|performance|leaderboard|links|timeline|export> [options]
+poststack broadcasts <list|get|create|update|send|unschedule|stop-repeat|sales|cancel|duplicate|delete|count|checklist|test|end-ab-test|pick-winner|variant-stats|non-openers|non-clickers|resend|performance|leaderboard|links|timeline|export> [options]
 
   list                          List broadcasts (--page N --limit N)
   get <id>                      Get broadcast by id
@@ -31,6 +31,8 @@ poststack broadcasts <list|get|create|update|send|unschedule|cancel|duplicate|de
     --text <body>               plaintext alternative
     --name <name>               internal label
     --scheduled-at <iso8601>    schedule for later
+    --repeat <interval>         weekly, every_two_weeks or monthly
+    --repeat-timezone <zone>    whose clock it keeps (default UTC)
     --track-opens <on|off>      override the sending domain's open tracking
     --track-clicks <on|off>     override the sending domain's click tracking
     --utm-source <s>            tag every http(s) link with UTM parameters
@@ -39,9 +41,12 @@ poststack broadcasts <list|get|create|update|send|unschedule|cancel|duplicate|de
   update <id>                   Edit a draft or scheduled broadcast; only the flags
                                 you pass change (--from --subject --preheader --html
                                 --html-file --text --name --scheduled-at
+                                --repeat --repeat-timezone
                                 --segment-id --template)
   send <id>                     Send a draft (or schedule it, with scheduled_at)
   unschedule <id>               Scheduled → draft (refused once sending started)
+  stop-repeat <id>              End a repeating series; the one waiting becomes a draft
+  sales <id>                    What it sold, from the orders your shop reports
   cancel <id>                   Cancel a queued or sending broadcast. PERMANENT:
                                 a cancelled broadcast cannot be resumed.
   duplicate <id>                Copy into a new draft (content, audience, settings)
@@ -93,6 +98,12 @@ function onOff(value: string | undefined, flag: string): boolean | undefined {
 	if (value === 'on') return true;
 	if (value === 'off') return false;
 	return exitWithError(`${flag} takes on or off`);
+}
+
+function repeatOf(value: string | undefined): 'weekly' | 'every_two_weeks' | 'monthly' | undefined {
+	if (value === undefined) return undefined;
+	if (value === 'weekly' || value === 'every_two_weeks' || value === 'monthly') return value;
+	return exitWithError('--repeat takes weekly, every_two_weeks or monthly');
 }
 
 function requireId(arg: string | undefined): string {
@@ -155,6 +166,8 @@ export async function runBroadcastsCommand(args: string[], client: PostStack): P
 			const text = consumeFlag(args, '--text');
 			const name = consumeFlag(args, '--name');
 			const scheduledAt = consumeFlag(args, '--scheduled-at');
+			const repeat = repeatOf(consumeFlag(args, '--repeat'));
+			const repeatTimezone = consumeFlag(args, '--repeat-timezone');
 			const trackOpens = onOff(consumeFlag(args, '--track-opens'), '--track-opens');
 			const trackClicks = onOff(consumeFlag(args, '--track-clicks'), '--track-clicks');
 			const utmSource = consumeFlag(args, '--utm-source');
@@ -181,6 +194,8 @@ export async function runBroadcastsCommand(args: string[], client: PostStack): P
 				...(text ? { text } : {}),
 				...(name ? { name } : {}),
 				...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
+				...(repeat ? { repeat } : {}),
+				...(repeatTimezone ? { repeat_timezone: repeatTimezone } : {}),
 				...(trackOpens !== undefined ? { track_opens: trackOpens } : {}),
 				...(trackClicks !== undefined ? { track_clicks: trackClicks } : {}),
 				...(utmSource || utmMedium || utmCampaign
@@ -208,6 +223,8 @@ export async function runBroadcastsCommand(args: string[], client: PostStack): P
 			const text = consumeFlag(args, '--text');
 			const name = consumeFlag(args, '--name');
 			const scheduledAt = consumeFlag(args, '--scheduled-at');
+			const repeat = repeatOf(consumeFlag(args, '--repeat'));
+			const repeatTimezone = consumeFlag(args, '--repeat-timezone');
 			if (html && template) exitWithError('Give --html or --template, not both');
 			const input = {
 				...(segmentId ? { segment_id: segmentId } : {}),
@@ -219,6 +236,8 @@ export async function runBroadcastsCommand(args: string[], client: PostStack): P
 				...(text !== undefined ? { text } : {}),
 				...(name !== undefined ? { name } : {}),
 				...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
+				...(repeat ? { repeat } : {}),
+				...(repeatTimezone ? { repeat_timezone: repeatTimezone } : {}),
 			};
 			if (Object.keys(input).length === 0) exitWithError('Nothing to update: pass a flag');
 			const result = await client.broadcasts.update(id, input);
@@ -246,6 +265,26 @@ export async function runBroadcastsCommand(args: string[], client: PostStack): P
 			const id = requireId(args[0]);
 			const result = await client.broadcasts.unschedule(id);
 			printResult(result, () => `back to draft: ${id}`);
+			return;
+		}
+		case 'stop-repeat': {
+			const result = await client.broadcasts.stopRepeat(requireId(args[0]));
+			printResult(result, () =>
+				result.draft_id ? `stopped; now a draft: ${result.draft_id}` : 'stopped',
+			);
+			return;
+		}
+		case 'sales': {
+			const result = await client.broadcasts.sales(requireId(args[0]));
+			printResult(result, () =>
+				result.orders === 0
+					? 'no orders counted'
+					: result.totals
+							.map(
+								(t) => `${t.net} ${t.currency} after refunds, ${t.orders} order(s)`,
+							)
+							.join('\n'),
+			);
 			return;
 		}
 		case 'duplicate': {

@@ -20,7 +20,7 @@ poststack workflows <list|get|create|rename|recipes|from-recipe|validate|graph|r
     --name <name>                     (required)
     --trigger <type>                  contact.created|contact.subscribed|custom|manual|
                                       topic.subscribed|contact.property_changed|
-                                      segment.entered|segment.exited|date (required)
+                                      segment.entered|segment.exited|date|email.received (required)
     --config '<json>'                 trigger_config, e.g. '{"watchSegmentId":"seg_…"}'
     --event <name>                    the event a custom trigger listens for (required for custom)
   rename <id> --name <name>           Rename a workflow
@@ -56,6 +56,7 @@ const TRIGGERS: WorkflowTriggerType[] = [
 	'segment.entered',
 	'segment.exited',
 	'date',
+	'email.received',
 ];
 
 function requireId(arg: string | undefined): string {

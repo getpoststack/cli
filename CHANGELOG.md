@@ -1,5 +1,15 @@
 # @poststack.dev/cli
 
+## 0.9.0
+
+### Added
+
+- `broadcasts create|update --repeat weekly|every_two_weeks|monthly --repeat-timezone <zone>` and `broadcasts stop-repeat <id>`.
+- `broadcasts sales <id>`.
+- `poststack templates update --if-version <N>`.
+- `poststack mail-archive hold-get|hold-add`, `hold --scope messages --messages <ids>` and `search --hold`.
+- `poststack mailboxes forward-resend <id> --address <email>`: ask a forwarding address again.
+
 ## 0.8.0
 
 ### Changed

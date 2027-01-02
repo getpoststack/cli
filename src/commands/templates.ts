@@ -28,6 +28,7 @@ poststack templates <list|get|create|update|delete|publish|unpublish|duplicate|r
     --text <body>               plaintext alternative
   update <id> [flags]           Update a template (a published one goes live as a new version)
     --draft                     save a draft only; sends keep the published version
+    --if-version <N>            refuse if the template is no longer version N
     --publish                   publish even if the template is not published yet
   delete <id>                   Delete template
   publish <id>                  Publish the draft as a new version (what sends use)
@@ -113,6 +114,7 @@ export async function runTemplatesCommand(args: string[], client: PostStack): Pr
 			const text = consumeFlag(args, '--text');
 			const publish = consumeBoolFlag(args, '--publish');
 			const draft = consumeBoolFlag(args, '--draft');
+			const ifVersion = consumeFlag(args, '--if-version');
 			if (publish && draft) exitWithError('Use --publish or --draft, not both');
 			const input: UpdateTemplateInput = {};
 			if (name !== undefined) input.name = name;
@@ -123,6 +125,12 @@ export async function runTemplatesCommand(args: string[], client: PostStack): Pr
 				exitWithError(
 					'Provide at least one of --name, --subject, --html, --text, --publish',
 				);
+			}
+			if (ifVersion !== undefined) {
+				const expected = Number(ifVersion);
+				if (!Number.isInteger(expected) || expected < 1)
+					exitWithError('--if-version must be a version number');
+				input.if_version = expected;
 			}
 			if (publish) input.publish = true;
 			if (draft) input.publish = false;

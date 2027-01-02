@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
 import type { PostStack } from '@poststack.dev/sdk';
@@ -56,6 +60,11 @@ function fakeClient(calls: Call[]): PostStack {
 					})),
 				};
 			},
+			resendForwardInvite: record('mailboxes.resendForwardInvite', {
+				address: 'ann@home.example',
+				status: 'pending',
+				invitedAt: null,
+			}),
 			sendInvite: record('mailboxes.sendInvite', {
 				sent: true,
 				expiresAt: '2026-12-07T00:00:00Z',
@@ -139,7 +148,16 @@ afterEach(() => {
 	writes.mockClear();
 	errWrites.mockClear();
 	exits.mockClear();
+	for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+const scratchDirs: string[] = [];
+/** A temp folder that is removed after the test. */
+function scratchDir(): string {
+	const dir = mkdtempSync(join(tmpdir(), 'ps-cli-'));
+	scratchDirs.push(dir);
+	return dir;
+}
 
 const mailboxArgs = (domainId: string) => [
 	'create',
@@ -176,10 +194,7 @@ describe('mailboxes create --domain-id', () => {
 
 describe('mailboxes import', () => {
 	test('parses the CSV locally and sends rows in batches of 200, keeping line numbers', async () => {
-		const { mkdtempSync, writeFileSync } = await import('node:fs');
-		const { join } = await import('node:path');
-		const { tmpdir } = await import('node:os');
-		const dir = mkdtempSync(join(tmpdir(), 'ps-cli-'));
+		const dir = scratchDir();
 		const lines = ['\uFEFFemail;navn;kvote;adgangskode'];
 		for (let i = 0; i < 250; i++) lines.push(`u${i}@acme.dk;"Ann ${i}";5 GB;secret-password`);
 		const file = join(dir, 'people.csv');
@@ -207,16 +222,25 @@ describe('mailboxes import', () => {
 	});
 
 	test('a file without an address column stops before calling the API', async () => {
-		const { mkdtempSync, writeFileSync } = await import('node:fs');
-		const { join } = await import('node:path');
-		const { tmpdir } = await import('node:os');
-		const file = join(mkdtempSync(join(tmpdir(), 'ps-cli-')), 'bad.csv');
+		const file = join(scratchDir(), 'bad.csv');
 		writeFileSync(file, 'name,quota\nAnn,5\n');
 		const calls: Call[] = [];
 		await expect(runMailboxesCommand(['import', file], fakeClient(calls))).rejects.toThrow(
 			ExitCalled,
 		);
 		expect(calls).toHaveLength(0);
+	});
+
+	test('forward-resend asks the address again', async () => {
+		const calls: Call[] = [];
+		await runMailboxesCommand(
+			['forward-resend', 'mb_1', '--address', 'ann@home.example'],
+			fakeClient(calls),
+		);
+		expect(calls[0]).toEqual({
+			method: 'mailboxes.resendForwardInvite',
+			args: ['mb_1', 'ann@home.example'],
+		});
 	});
 
 	test('invite sends the address', async () => {
